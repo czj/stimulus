@@ -6,7 +6,7 @@ import { capitalize, namespaceCamelize } from "./string_helpers"
 export function OutletPropertiesBlessing<T>(constructor: Constructor<T>) {
   const outlets = readInheritableStaticArrayValues(constructor, "outlets")
   return outlets.reduce((properties: any, outletDefinition: any) => {
-    return Object.assign(properties, propertiesForOutletDefinition(outletDefinition))
+    return Object.assign(properties, propertiesForOutletDefinition(outletDefinition, outlets))
   }, {} as PropertyDescriptorMap)
 }
 
@@ -24,11 +24,25 @@ function getControllerAndEnsureConnectedScope(controller: Controller, element: E
   if (outletController) return outletController
 }
 
-function propertiesForOutletDefinition(name: string) {
-  const camelizedName = namespaceCamelize(name)
+// A dash before an uppercase segment stays in the name (admin--UserStatus gives admin-UserStatusOutlet).
+// The outlet also answers to the name without the dash, unless another of the controller's outlets has it.
+export function outletPropertyNames(name: string, outlets: string[]) {
+  const dashedName = namespaceCamelize(name)
+  const camelizedName = dashedName.replace(/-([A-Z])/g, "$1")
+  const taken = camelizedName == dashedName || outlets.some((outlet) => namespaceCamelize(outlet) == camelizedName)
+  return taken ? [dashedName] : [dashedName, camelizedName]
+}
 
+function propertiesForOutletDefinition(name: string, outlets: string[]) {
+  return outletPropertyNames(name, outlets).reduce(
+    (properties, propertyName) => Object.assign(properties, propertiesForOutletName(name, propertyName)),
+    {} as PropertyDescriptorMap
+  )
+}
+
+function propertiesForOutletName(name: string, propertyName: string) {
   return {
-    [`${camelizedName}Outlet`]: {
+    [`${propertyName}Outlet`]: {
       get(this: Controller) {
         const outletElement = this.outlets.find(name)
         const selector = this.outlets.getSelectorForOutletName(name)
@@ -49,7 +63,7 @@ function propertiesForOutletDefinition(name: string) {
       },
     },
 
-    [`${camelizedName}Outlets`]: {
+    [`${propertyName}Outlets`]: {
       get(this: Controller) {
         const outlets = this.outlets.findAll(name)
 
@@ -72,7 +86,7 @@ function propertiesForOutletDefinition(name: string) {
       },
     },
 
-    [`${camelizedName}OutletElement`]: {
+    [`${propertyName}OutletElement`]: {
       get(this: Controller) {
         const outletElement = this.outlets.find(name)
         const selector = this.outlets.getSelectorForOutletName(name)
@@ -87,13 +101,13 @@ function propertiesForOutletDefinition(name: string) {
       },
     },
 
-    [`${camelizedName}OutletElements`]: {
+    [`${propertyName}OutletElements`]: {
       get(this: Controller) {
         return this.outlets.findAll(name)
       },
     },
 
-    [`has${capitalize(camelizedName)}Outlet`]: {
+    [`has${capitalize(propertyName)}Outlet`]: {
       get(this: Controller) {
         return this.outlets.has(name)
       },

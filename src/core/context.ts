@@ -10,7 +10,8 @@ import { Scope } from "./scope"
 import { ValueObserver } from "./value_observer"
 import { TargetObserver, TargetObserverDelegate } from "./target_observer"
 import { OutletObserver, OutletObserverDelegate } from "./outlet_observer"
-import { namespaceCamelize } from "./string_helpers"
+import { outletPropertyNames } from "./outlet_properties"
+import { readInheritableStaticArrayValues } from "./inheritable_statics"
 
 const observedConnections = new WeakSet<Context>()
 const connectingFromObservation = new WeakSet<Context>()
@@ -170,26 +171,40 @@ export class Context implements ErrorHandler, TargetObserverDelegate, OutletObse
   // Outlet observer delegate
 
   outletConnected(outlet: Controller, element: Element, name: string) {
-    this.invokeControllerMethod(`${namespaceCamelize(name)}OutletConnected`, outlet, element)
+    this.invokeOutletCallback(name, "OutletConnected", outlet, element)
   }
 
   outletDisconnected(outlet: Controller, element: Element, name: string) {
-    this.invokeControllerMethod(`${namespaceCamelize(name)}OutletDisconnected`, outlet, element)
+    this.invokeOutletCallback(name, "OutletDisconnected", outlet, element)
   }
 
   // Private
 
+  invokeOutletCallback(name: string, suffix: string, ...args: any[]) {
+    const outlets = readInheritableStaticArrayValues(this.controller.constructor as any, "outlets")
+    const methodNames = outletPropertyNames(name, outlets).map((propertyName) => `${propertyName}${suffix}`)
+    this.invokeFirstControllerMethod(methodNames, args)
+  }
+
   invokeControllerMethod(methodName: string, ...args: any[]) {
+    this.invokeFirstControllerMethod([methodName], args)
+  }
+
+  invokeFirstControllerMethod(methodNames: string[], args: any[]) {
     const controller: any = this.controller
 
-    try {
-      const method = controller[methodName]
-      if (typeof method == "function") {
-        const result = Reflect.apply(method, controller, args)
-        promiseForResult(result)?.catch((error) => this.handleError(error, `invoking "${methodName}"`))
+    for (const methodName of methodNames) {
+      try {
+        const method = controller[methodName]
+        if (typeof method == "function") {
+          const result = Reflect.apply(method, controller, args)
+          promiseForResult(result)?.catch((error) => this.handleError(error, `invoking "${methodName}"`))
+          return
+        }
+      } catch (error: any) {
+        this.handleError(error, `invoking "${methodName}"`)
+        return
       }
-    } catch (error: any) {
-      this.handleError(error, `invoking "${methodName}"`)
     }
   }
 }

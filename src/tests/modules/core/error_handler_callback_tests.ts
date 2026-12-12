@@ -64,6 +64,7 @@ class OutletsController extends Controller {
 
 class CallbackGetterController extends Controller {
   static targets = ["item"]
+  static outlets = ["item"]
   static values = { count: Number }
 
   get countValueChanged() {
@@ -72,6 +73,10 @@ class CallbackGetterController extends Controller {
 
   get itemTargetConnected() {
     throw new Error("reading the target callback")
+  }
+
+  get itemOutletConnected() {
+    throw new Error("reading the outlet callback")
   }
 
   connect() {
@@ -226,15 +231,17 @@ export default class ErrorHandlerCallbackTests extends ApplicationTestCase {
 
   async "test callback getters that throw are reported without interrupting connection"() {
     await this.renderFixture(`
-      <div data-controller="getter">
+      <div data-controller="getter" data-getter-item-outlet=".item">
         <div data-getter-target="item"></div>
       </div>
+      <div data-controller="item" class="item"></div>
     `)
 
     this.assert.deepEqual(log, ["connect getter"])
     this.assertHandled([
       ['Error invoking "countValueChanged"', "reading the value callback", "getter"],
       ['Error invoking "itemTargetConnected"', "reading the target callback", "getter"],
+      ['Error invoking "itemOutletConnected"', "reading the outlet callback", "getter"],
     ])
   }
 
